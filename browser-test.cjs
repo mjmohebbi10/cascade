@@ -39,8 +39,10 @@ const url = process.env.CASCADE_URL || 'http://127.0.0.1:8176/';
           if (!mobile) return site(from).dragTo(site(to));
           const touch = await context.newCDPSession(page);
           const center = async (i) => {
-            const rect = await site(i).boundingBox();
-            return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+            return site(i).evaluate((el) => {
+              const rect = el.getBoundingClientRect();
+              return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+            });
           };
           const a = await center(from),
             b = await center(to);
@@ -62,6 +64,8 @@ const url = process.env.CASCADE_URL || 'http://127.0.0.1:8176/';
         };
         assert.equal(await page.locator('.coach h2').innerText(), 'Choose Power line');
         assert.equal(await page.isDisabled('[data-action="run"]'), true);
+        await node(0);
+        assert.match(await page.innerText('#notice'), /Choose Power line/);
         await tool('line');
         await node(4);
         assert.match(await page.innerText('#notice'), /Wind Farm/);
@@ -107,6 +111,7 @@ const url = process.env.CASCADE_URL || 'http://127.0.0.1:8176/';
         await dragWire(0, 3);
         await checkPlan(100, 1);
         assert.match(await page.innerText('#notice'), /Hospital saved/);
+        assert.match(await page.innerText('.forecast'), /Downtown and Homes/);
         await click('#how');
         await act('teach');
         await act('finishPractice');
@@ -115,6 +120,7 @@ const url = process.env.CASCADE_URL || 'http://127.0.0.1:8176/';
         await tool('line');
         await dragWire(3, 5);
         await checkPlan(100, 0);
+        assert.match(await page.innerText('.forecast'), /Line needs power/);
         assert.match(await page.innerText('#notice'), /connect to a source/i);
         await act('undo');
         await use('shield', 2);

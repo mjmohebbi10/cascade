@@ -2813,3 +2813,9 @@ dialog .primary {
     visibility: hidden;
   }
 }
+@media (max-width: 610px) {
+  /* Reserve room for the next instruction so the islands stay still. */
+  #panel:has(.meters) .forecast {
+    min-height: 78px;
+  }
+}

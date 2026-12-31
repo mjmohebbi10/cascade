@@ -339,9 +339,12 @@ function mission() {
     ? `<div class="eyebrow"><span class="modepill">${ic('box')} Sandbox</span></div><h1>Free build</h1><p>${map.nodes.length} sites · ${k} district${k === 1 ? '' : 's'} · ${map.danger.length} at risk</p>`
     : `<div class="eyebrow"><button class="level" data-action="levels" aria-label="Level ${level + 1}, choose level">${ic('layers')} Level ${two(level + 1)} ${ic('chevron-down')}</button>${stars(progress[level])}</div><h1>${map.title}</h1><p>${preview ? 'Storm preview · Tap Show grid to return' : `Keep all ${k} districts powered.`}</p>`;
 }
+let boardWidth, boardHeight;
 function resize() {
   const w = board.clientWidth,
     h = board.clientHeight;
+  boardWidth = w;
+  boardHeight = h;
   const mobile = w < 610;
   const pady = mobile ? (h < 393 ? 60 : 72) : Math.min(96, h * 0.12),
     padb = mobile ? 39 : Math.min(68, 0.085 * h);
@@ -551,16 +554,40 @@ function forecast(r) {
       ic('eye') +
       ' Preview</div><h2>Check your routes</h2><p>Tap a district to trace its supply in gold. Dim buildings have lost power.</p></div>'
     );
-  const changed = r.shields.size || r.diverted.size;
-  const struck = new Intl.ListFormat('en').format([...r.down].map((i) => byId(i).name));
-  const desc = !changed
-    ? map.forecast
-    : !struck
-      ? 'Every strike is blocked. Check that the districts still have a power source.'
-      : struck +
-        ' will go offline. ' +
-        (r.win ? 'Every district has power after the storm.' : 'Keep a route to each district.');
-  return `<div class="forecast">${art('cloud')}<div class="forecast-tag">${ic('cloud-lightning')} Forecast</div><h2>${changed ? (r.diverted.size ? 'Strike redirected' : 'Shield active') : 'Lightning storm'}</h2><p>${desc}</p></div>`;
+  const list = (names) => new Intl.ListFormat('en').format(names);
+  const struck = list([...r.down].map((id) => byId(id).name));
+  const lost = list(r.lost.map((n) => n.name));
+  let heading = 'Lightning storm',
+    desc = map.forecast;
+  const last = plan.at(-1);
+  if (last) {
+    const noPower = routes.includes(last.type) && !r.depth.has(last.a);
+    if (r.win) {
+      heading = r.diverted.size ? 'Strike redirected' : r.shields.size ? 'Shield active' : 'Grid ready';
+      desc =
+        'All ' + r.targets.length + ' districts will stay online. Run the simulation to score your plan.';
+    } else if (noPower) {
+      heading = 'Line needs power';
+      desc = 'The new route has no live supply after the storm. Connect a source or install a generator.';
+    } else if (last.type === 'rod' || last.type === 'shield') {
+      heading = last.type === 'rod' ? 'Strike redirected' : 'Shield active';
+      desc =
+        (struck ? struck + ' will go offline. ' : 'All strikes blocked. ') +
+        lost +
+        ' still ' +
+        (r.lost.length === 1 ? 'needs' : 'need') +
+        ' power.';
+    } else {
+      heading = r.lost.length === 1 ? 'One district left' : r.lost.length + ' districts left';
+      desc =
+        lost +
+        ' still ' +
+        (r.lost.length === 1 ? 'needs' : 'need') +
+        ' power. ' +
+        (map.budget - cost(plan) < 90 ? 'Undo a move to recover coins.' : 'Add a route or backup power.');
+    }
+  }
+  return `<div class="forecast">${art('cloud')}<div class="forecast-tag">${ic('cloud-lightning')} Forecast</div><h2>${heading}</h2><p>${desc}</p></div>`;
 }
 function actionRow() {
   return `<div class="actions">${showButton('undo', 'undo-2', 'Undo', !plan.length && (!sandbox || !historyStack.length))}${showButton('reset', sandbox ? 'trash-2' : 'rotate-ccw', sandbox ? 'Clear' : 'Reset', !sandbox && !plan.length)}</div>`;
@@ -838,6 +865,8 @@ function inspect(id) {
 }
 function clickSite(id) {
   if (phase === 'running') return;
+  if (phase === 'plan' && drilling() && !tool && !preview && currentDrill() && !district(byId(id)))
+    return notice(currentDrill().action + ' in the panel first.');
   if (phase === 'done' || !tool) {
     inspect(id);
     return;
@@ -1050,30 +1079,28 @@ function how() {
   }
   const step = (i, title, t) => `<div class="step">${ic(i)}<div><h3>${title}</h3><p>${t}</p></div></div>`;
   dialog(
-    sandbox ? 'Sandbox guide' : 'How to play',
+    'Sandbox guide',
     `<div class="steps">${
-      sandbox
-        ? step(
-            'box',
-            'Build your own grid',
-            'Choose a site, then tap an empty spot. Add up to 12 sites. Wind, solar and hydro generate power. Homes, hospitals, factories and downtown need it.',
-          ) +
-          step(
-            'cable',
-            'Connect and move',
-            'Select Link and tap two sites or drag between them. Power flows both ways. Move lets you drag a site or tap a site and its new location. Erase removes a site or line.',
-          ) +
-          step(
-            'zap',
-            'Test failures',
-            'Use Strike to mark or unmark a source or substation. Run the simulation to see which districts lose power. After your run, choose Test each site to see which failure hurts the most.',
-          ) +
-          step(
-            'save',
-            'Keep a copy',
-            'Your layout saves in this browser when storage is available. Save downloads a JSON layout. Load opens a saved file.',
-          )
-        : ''
+      step(
+        'box',
+        'Build your own grid',
+        'Choose a site, then tap an empty spot. Add up to 12 sites. Wind, solar and hydro generate power. Homes, hospitals, factories and downtown need it.',
+      ) +
+      step(
+        'cable',
+        'Connect and move',
+        'Select Link and tap two sites or drag between them. Power flows both ways. Move lets you drag a site or tap a site and its new location. Erase removes a site or line.',
+      ) +
+      step(
+        'zap',
+        'Test failures',
+        'Use Strike to mark or unmark a source or substation. Run the simulation to see which districts lose power. After your run, choose Test each site to see which failure hurts the most.',
+      ) +
+      step(
+        'save',
+        'Keep a copy',
+        'Your layout saves in this browser when storage is available. Save downloads a JSON layout. Load opens a saved file.',
+      )
     }</div><button class="primary" data-action="close">Got it</button>`,
   );
 }
@@ -1406,7 +1433,11 @@ board.addEventListener('pointerup', (e) => {
 audioUI();
 if (!read('training')) teach();
 else redraw();
-new ResizeObserver(resize).observe(board);
+// A panel change can already have resized the grid in redraw(). Avoid
+// replacing a second set of tap targets as the player starts a gesture.
+new ResizeObserver(() => {
+  if (board.clientWidth !== boardWidth || board.clientHeight !== boardHeight) resize();
+}).observe(board);
 
 function risk() {
   const { rows, baseline } = Grid.vulnerability(map);
