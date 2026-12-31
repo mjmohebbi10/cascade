@@ -1,0 +1,15 @@
+{
+  "name": "cascade-grid",
+  "private": true,
+  "description": "Playable power grid puzzles and a sandbox for testing network resilience.",
+  "scripts": {
+    "test": "node test.cjs",
+    "test:browser": "node browser-test.cjs",
+    "offline": "node offline.cjs",
+    "render": "node art/render.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "three": "0.180.0"
+  }
+}
