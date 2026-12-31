@@ -513,7 +513,65 @@ function cloud() {
         0x55d8ff,
       );
 }
+function generator() {
+  box(0, 0, 0, 3.68, 2.75, 2.14, ink, 0.28);
+  box(0, 0.2, 0, 3.72, 2.17, 2.18, 0xff8a22, 0.22);
+  box(0, 0.09, 1.1, 3.11, 1.72, 0.2, shadow, 0.12);
+  for (let i = -2; i <= 2; i++) box(-0.79, i * 0.27 + 0.09, 1.25, 1.17, 0.105, 0.21, metal, 0.035);
+  const p = group(0.66, 0.05, 1.31);
+  p.scale.setScalar(0.73);
+  bolt(p, 0xffd042);
+  box(0, -1.22, 0, 3.79, 0.33, 2.28, metal, 0.11);
+  box(0, 1.57, 0, 1.62, 0.31, 0.42, ink, 0.09);
+  for (const sign of [-1, 1]) box(sign * 0.69, 1.35, 0, 0.25, 0.54, 0.39, ink, 0.05);
+}
+function splitter() {
+  path(
+    [
+      [0, -1.51, 0],
+      [0, -0.28, 0],
+      [-1.12, 0.27, 0],
+      [-1.13, 1, 0],
+    ],
+    0.211,
+    0x28c1ff,
+  );
+  path(
+    [
+      [0, -0.48, 0],
+      [0, -0.28, 0],
+      [1.12, 0.27, 0],
+      [1.13, 1, 0],
+    ],
+    0.211,
+    0x28c1ff,
+  );
+  for (const x of [-1.15, 1.15, 0]) {
+    const g = group(x, x ? 1 : -1.34, 0);
+    if (!x) g.rotation.z = pi;
+    box(0, 0, 0, 1.12, 0.96, 0.89, 0x3275f2, 0.2, g);
+    box(0, 0.36, 0, 1.18, 0.24, 0.94, 0x93e9ff, 0.085, g);
+    for (const d of [-1, 1]) box(d * 0.28, 0.74, 0, 0.211, 0.6, 0.33, gold, 0.035, g);
+  }
+}
+function rod() {
+  cyl(0, -1.54, 0, 1.21, 0.43, ink);
+  cyl(0, -1.27, 0, 1.14, 0.22, 0xff834c);
+  cyl(0, -0.05, 0, 0.27, 2.69, white, 0.11);
+  for (let i = 0; i < 3; i++) cyl(0, -0.95 + i * 0.32, 0, 0.61 - i * 0.08, 0.175, 0xff5339);
+  ball(0, 1.02, 0, 0.35, 0.35, 0.35, gold);
+  cyl(0, 1.56, 0, 0.15, 1.13, white, 0.015);
+  for (const x of [-1, 1]) {
+    const g = group(x * 1.12, 0.8, 0);
+    g.rotation.z = x * -0.29;
+    g.scale.setScalar(0.69);
+    bolt(g, 0xffc92f);
+  }
+}
 window.designs = {
+  generator,
+  splitter,
+  rod,
   wind,
   solar,
   relay,
@@ -531,7 +589,7 @@ window.renderArt = (name) => {
   if (root) scene.remove(root);
   root = new T.Group();
   scene.add(root);
-  const icon = ['shield', 'cable', 'battery', 'cloud'].includes(name);
+  const icon = ['shield', 'cable', 'battery', 'cloud', 'splitter', 'generator', 'rod'].includes(name);
   const target = new V(0, icon ? (name === 'cloud' ? -0.41 : 0) : 1.07, 0);
   fill.intensity = icon ? 1.15 : 0.43;
   cam.zoom = icon ? 1.21 : 1;
