@@ -54,10 +54,12 @@ let map = levels[level],
   start = null,
   historyStack = [],
   results = null;
-let branch=null,preview=false,lesson=null;
- const drilling=()=>lesson!==null;
- const routes=['line','splitter'];
- const drafts = levels.map(() => []);
+let branch = null,
+  preview = false,
+  lesson = null;
+const drilling = () => lesson !== null;
+const routes = ['line', 'splitter'];
+const drafts = levels.map(() => []);
 let custom;
 try {
   custom = clean(read('map') || levels[0]);
@@ -80,12 +82,42 @@ const board = $('board'),
   modal = $('modal'),
   panel = $('panel');
 const info = {
-  line: ['Power line', 'Connect two sites', 'cable', 'Tap two sites or drag between them. Power flows both ways, but one end needs a live supply.'],
- splitter: ['Splitter','Two lines at once','splitter','Tap a starting site, then two different destinations. Both lines share the start and one price.'],
- generator: ['Generator','Supply a network','generator','Install on a district. It generates power for itself and every site it can still reach.'],
- rod:['Lightning rod','Redirect a strike','rod','Pick an orange bolt, then a safe farm, dam or hub. The second site takes the strike and goes offline.'],
-  shield: ['Shield', 'Block a strike', 'shield', 'Protect one marked site and keep its lines intact. A protected hub still needs a power source.'],
-  battery: ['Battery', 'Power one district', 'battery', 'Power just one district. A battery cannot supply its neighbours.'],
+  line: [
+    'Power line',
+    'Connect two sites',
+    'cable',
+    'Tap two sites or drag between them. One end needs a working power source. Power flows both ways.',
+  ],
+  splitter: [
+    'Splitter',
+    'Two lines at once',
+    'splitter',
+    'Tap a starting site, then two different destinations. Both lines share the start and one price.',
+  ],
+  generator: [
+    'Generator',
+    'Supply a network',
+    'generator',
+    'Install on a district. It generates power for itself and every site it can still reach.',
+  ],
+  rod: [
+    'Lightning rod',
+    'Redirect a strike',
+    'rod',
+    'Pick an orange bolt, then a safe farm, dam or hub. The second site takes the strike and goes offline.',
+  ],
+  shield: [
+    'Shield',
+    'Block a strike',
+    'shield',
+    'Protect one marked site and keep its lines intact. A protected hub still needs a power source.',
+  ],
+  battery: [
+    'Battery',
+    'Power one district',
+    'battery',
+    'Power just one district. A battery cannot supply its neighbours.',
+  ],
   move: ['Move', '', 'move', 'Drag a site to move it.'],
   strike: ['Lightning', '', 'zap', 'Tap a source or substation to toggle a strike.'],
   delete: ['Remove', '', 'trash-2', 'Tap a site or a line to remove it.'],
@@ -143,11 +175,156 @@ function notice(text, ms = 2700) {
 const showButton = (a, i, t, disable = false) =>
   `<button data-action="${a}" ${disable ? 'disabled' : ''}>${ic(i)}${t}</button>`;
 // The IDs in the map stay fixed when the same puzzle is rearranged for a phone.
+// Each lesson uses its own plan. Practice never spends a challenge budget.
+const lessons = [
+  {
+    ...levels[0],
+    title: 'Build a bypass',
+    goal: 'Keep all 3 districts powered.',
+    budget: 400,
+    intro:
+      'Farms make power. The substation sends it to the city. The orange bolt means it will fail, so build a way around it.',
+    tasks: [
+      {
+        type: 'line',
+        ids: [0, 3],
+        action: 'Choose Power line',
+        steps: ['Tap Wind Farm', 'Tap Hospital'],
+        help: 'Tap Wind Farm, then Hospital. You can also drag from one to the other.',
+        tips: ['A blue line will connect the hospital directly to wind power. It costs 100 coins.'],
+      },
+      {
+        type: 'splitter',
+        ids: [1, 4, 5],
+        action: 'Choose Splitter',
+        steps: ['Tap Solar Farm', 'Tap Downtown', 'Tap Homes'],
+        help: 'Hospital is safe. Use a splitter to save Downtown and Homes with two lines from the same farm.',
+        tips: [
+          'Start both lines here. A splitter costs 175 coins. Two separate lines cost 200.',
+          'This is the first destination. The splitter needs one more before you pay.',
+        ],
+      },
+    ],
+    summary: 'Your blue lines carried power around the failed substation. A splitter saved 25 coins.',
+  },
+  {
+    ...levels[2],
+    title: 'Defend the hubs',
+    goal: 'Keep all 4 districts powered.',
+    budget: 400,
+    intro:
+      'The two hubs pass power between farms and districts. Lightning will hit both. A rod moves one strike to another site.',
+    tasks: [
+      {
+        type: 'rod',
+        ids: [2, 0],
+        action: 'Choose Lightning rod',
+        steps: ['Tap North Hub to save it', 'Divert to Wind Farm'],
+        help: 'Save the hub so power can still pass through it.',
+        tips: [
+          'Wind Farm takes the strike instead. You can afford to lose it because Solar Farm still makes power.',
+        ],
+      },
+      {
+        type: 'shield',
+        ids: [3],
+        action: 'Choose Shield',
+        steps: ['Tap South Hub'],
+        help: 'Shield blocks a strike without sacrificing another site. Protect South Hub so solar power reaches both hubs.',
+      },
+    ],
+    summary:
+      'The wind farm went offline, but the shield kept South Hub working. Solar power reached all four districts.',
+  },
+  {
+    ...levels[6],
+    title: 'Make local power',
+    goal: 'Keep all 3 districts powered.',
+    budget: 400,
+    links: [...levels[6].links, [3, 4]],
+    intro:
+      'The dam, wind farm and substation will fail. A generator at Hospital can power Homes through the line between them.',
+    tasks: [
+      {
+        type: 'generator',
+        ids: [3],
+        action: 'Choose Generator',
+        steps: ['Tap Hospital'],
+        help: 'The generator makes power for its district and any others connected to it.',
+      },
+      {
+        type: 'battery',
+        ids: [5],
+        action: 'Choose Battery',
+        steps: ['Tap Factory'],
+        help: 'Factory will be isolated. One battery keeps it online for 150 coins, but cannot power its neighbours.',
+      },
+    ],
+    summary:
+      'The generator powered two districts and the battery saved one. In Challenges, spend fewer coins to earn more stars.',
+  },
+];
+function currentDrill() {
+  return drilling() ? map.tasks[plan.length] : null;
+}
+function drillIndex() {
+  return start === null ? 0 : branch === null ? 1 : 2;
+}
+function lessonTarget() {
+  return currentDrill()?.ids[drillIndex()];
+}
+let returnMode = false;
+function teach(i = 0) {
+  if (!drilling()) returnMode = sandbox;
+  stop();
+  modal.close();
+  lesson = i;
+  sandbox = false;
+  map = lessons[i];
+  plan = [];
+  document.body.classList.remove('editing');
+  document.body.classList.add('training');
+  $('challenges').setAttribute('aria-pressed', 'false');
+  $('sandbox').setAttribute('aria-pressed', 'false');
+  redraw(true);
+}
+function finishPractice() {
+  setMode(returnMode);
+}
+function trainingPanel(r) {
+  const task = currentDrill(),
+    step = drillIndex(),
+    finished = !task;
+  const message = finished ? 'Run the storm' : tool ? task.steps[step] : task.action;
+  const desc = finished
+    ? 'Green checks mean a district is safe. Tap After storm to preview, or run the simulation to see the result.'
+    : !plan.length && !tool
+      ? map.intro
+      : (task.tips?.[step - 1] ?? task.help);
+  return `<div class="coach-top"><div class="spread"><strong>Learn to play</strong><button class="skip" data-action="finishPractice">Skip tutorial</button></div><div class="pace">${lessons.map((l, i) => `<b class="${i <= lesson ? 'filled' : ''}"></b>`).join('')}</div></div>
+ <div class="forecast coach">${art(!tool && !plan.length ? 'cloud' : finished ? 'shield' : info[task.type][2])}
+ <div class="forecast-tag">${finished ? 'Ready to test' : tool ? 'Site ' + (step + 1) + ' of ' + task.ids.length : 'Tool ' + (plan.length + 1) + ' of 2'}</div>
+ <h2>${message}</h2><p>${desc}</p></div>
+ ${meters(r)}
+ <div class="tools practice-tools"><div class="group-title"><h2>Build tools</h2><button data-action="help" class="handbook">${ic('book-open')} Guide</button></div>${map.tasks.map((t) => toolCard(t.type, r, true)).join('')}</div>
+ <div class="runblock"><div class="actions">${showButton('undo', 'undo-2', 'Undo', !plan.length && !tool)}${showButton('reset', 'rotate-ccw', 'Restart')}</div><button data-action="run" class="primary" ${finished ? '' : 'disabled'}>${ic('play')}Run simulation</button></div>`;
+}
+function trainingResult() {
+  const again = lesson < 2;
+  return `<div class="feedback success"><div class="result-top">${ic('circle-check')} Lesson ${lesson + 1} of 3</div><h2>${again ? 'Grid secured!' : 'Tutorial complete!'}</h2><p>${map.summary}</p></div>
+ <div class="results"><div class="spread"><span>Districts saved</span><strong>${results.targets.length} / ${results.targets.length}</strong></div><div class="spread"><span>Coins left</span><span class="cost">${coin} ${map.budget - cost(plan)}</span></div></div>
+ <div class="runblock"><div class="actions">${showButton('reset', 'rotate-ccw', 'Replay')}${showButton('analysis', 'chart-no-axes-column', 'Analysis')}</div><button class="primary" data-action="lessonNext">${again ? 'Next lesson' : returnMode ? 'Back to sandbox' : level === 0 ? 'Play First Light' : 'Back to challenges'}</button></div>`;
+}
 function mission() {
   const k = map.nodes.filter(district).length;
+  if (drilling()) {
+    $('mission').innerHTML =
+      `<div class="eyebrow"><span class="modepill">${ic('book-open')} Tutorial ${lesson + 1}/3</span></div><h1>${map.title}</h1><p>${preview ? 'Storm preview · Tap Show grid to return' : map.goal}</p>`;
+    return;
+  }
   $('mission').innerHTML = sandbox
     ? `<div class="eyebrow"><span class="modepill">${ic('box')} Sandbox</span></div><h1>Free build</h1><p>${map.nodes.length} sites · ${k} district${k === 1 ? '' : 's'} · ${map.danger.length} at risk</p>`
-    : `<div class="eyebrow"><button class="level" data-action="levels" aria-label="Level ${level + 1}, choose level">${ic('layers')} Level ${two(level + 1)} ${ic('chevron-down')}</button>${stars(progress[level])}</div><h1>${map.title}</h1><p>Keep all ${k} districts powered.</p>`;
+    : `<div class="eyebrow"><button class="level" data-action="levels" aria-label="Level ${level + 1}, choose level">${ic('layers')} Level ${two(level + 1)} ${ic('chevron-down')}</button>${stars(progress[level])}</div><h1>${map.title}</h1><p>${preview ? 'Storm preview · Tap Show grid to return' : `Keep all ${k} districts powered.`}</p>`;
 }
 function resize() {
   const w = board.clientWidth,
@@ -192,7 +369,7 @@ $('more').onclick = () => {
 $('fit').onclick = fit;
 // Reachability is computed once for a strike. Reveal the cascade one hop at a time.
 function display() {
- if(preview&&phase==='plan'&&!sandbox)return simulate(map,plan);
+  if (preview && phase === 'plan' && !sandbox) return simulate(map, plan);
   if (phase === 'done') return results;
   const r = simulate(map, plan, false);
   if (phase === 'running' && elapsedStep >= 1) {
@@ -214,7 +391,7 @@ function pos(n) {
     y = n.y;
   if (!sandbox && board.clientWidth < 610) {
     if (map.nodes.length <= 6) {
-      if (level === 1) {
+      if (!drilling() && level === 1) {
         [x, y] = [
           [17, 24],
           [17, 73],
@@ -248,7 +425,7 @@ function renderGrid() {
   const state = display(),
     selected = document.activeElement?.dataset?.id;
   const base = map.links.length;
- const projected=simulate(map,plan);
+  const projected = simulate(map, plan);
   let svg = `<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>`;
   state.lines.forEach(([a, b], i) => {
     const alive = state.depth.has(a) && state.depth.has(b);
@@ -270,17 +447,18 @@ function renderGrid() {
       }
     }
     const path = `M${x} ${y} Q${(x + x2) / 2 - ey * bend} ${(y + y2) / 2 + ex * bend} ${x2} ${y2}`;
-    const color = !alive ? (i>=base?'#597ba8':'#52637b') : i >= base ? '#66b5ff' : '#38dfc5';
+    const color = !alive ? (i >= base ? '#597ba8' : '#52637b') : i >= base ? '#66b5ff' : '#38dfc5';
     const lw = vw < 620 ? 3.1 : 4.8;
     svg += `<g stroke="${color}" fill="none" stroke-linecap="round"><path d="${path}" stroke-width="${lw + 8}" stroke-opacity=".115"/><path d="${path}" stroke-width="${lw + 3.5}" stroke-opacity=".19"/><path d="${path}" stroke-width="${lw}" ${!alive ? 'stroke-dasharray="4 9"' : ''}/>${alive ? `<path class="flow" d="${path}" stroke-width="${lw * 0.68}" stroke="#d9fff7" style="animation-delay:-${(i % 4) * 0.26}s"/>` : ''}</g>`;
     if (sandbox && tool === 'delete' && phase === 'plan')
       svg += `<path data-edge="${i}" d="${path}" stroke="transparent" stroke-width="26" fill="none" style="pointer-events:stroke;cursor:pointer"/>`;
   });
-  if(tool==='splitter'&&branch!==null&&start!==null){
-   const [x,y]=pos(byId(start)),[x2,y2]=pos(byId(branch));
-   svg+=`<path d="M${x} ${y}L${x2} ${y2}" stroke="#8dcbff" stroke-width="4" stroke-dasharray="8 6" fill="none"/>`
- }
- $('wires').innerHTML=svg+'<g id="wireghost"></g>';
+  if (tool === 'splitter' && branch !== null && start !== null) {
+    const [x, y] = pos(byId(start)),
+      [x2, y2] = pos(byId(branch));
+    svg += `<path d="M${x} ${y}L${x2} ${y2}" stroke="#8dcbff" stroke-width="4" stroke-dasharray="8 6" fill="none"/>`;
+  }
+  $('wires').innerHTML = svg + '<g id="wireghost"></g>';
   islands.innerHTML = map.nodes
     .map((n) => {
       const id = n.id,
@@ -290,14 +468,31 @@ function renderGrid() {
         guard = state.shields.has(id),
         bat = state.batteries.has(id),
         warn = risk && !guard && !failed;
-const gen=state.generators.has(id),redirected=state.diverted.has(id);
- const icon=failed?'x':guard?'shield-check':gen?'power':bat?'battery-charging':redirected?'shield':warn?'zap':'';
- const pick=phase==='plan'&&!!tool&&isTarget(id,projected);
+      const gen = state.generators.has(id),
+        redirected = state.diverted.has(id);
+      const icon = failed
+        ? 'x'
+        : guard
+          ? 'shield-check'
+          : gen
+            ? 'power'
+            : bat
+              ? 'battery-charging'
+              : redirected
+                ? 'shield'
+                : warn
+                  ? 'zap'
+                  : '';
+      const pick = phase === 'plan' && !!tool && isTarget(id, projected);
       const classes = [
         pick ? 'pickable' : '',
-   gen?'gen':'',redirected?'protected':'',
-   branch===id?'chosen':'',
-   phase==='plan' && !sandbox && !preview && district(n) && projected.powered.has(id)?'secured':'',
+        pick && drilling() ? 'tutorial-target' : '',
+        gen ? 'gen' : '',
+        redirected ? 'protected' : '',
+        branch === id ? 'chosen' : '',
+        phase === 'plan' && !sandbox && !preview && district(n) && projected.powered.has(id)
+          ? 'secured'
+          : '',
         warn ? 'warn' : '',
         off ? 'off' : '',
         failed ? 'struck' : '',
@@ -313,21 +508,34 @@ const gen=state.generators.has(id),redirected=state.diverted.has(id);
         ? 'struck'
         : guard
           ? 'shielded'
-          : gen ? 'local generator' : redirected ? 'strike diverted' : bat
-            ? 'on backup'
-            : warn
-              ? 'at risk'
-              : off
-                ? 'offline'
-                : 'powered';
+          : gen
+            ? 'local generator'
+            : redirected
+              ? 'strike diverted'
+              : bat
+                ? 'on backup'
+                : warn
+                  ? 'at risk'
+                  : off
+                    ? 'offline'
+                    : 'powered';
       return `<button aria-label="${tagName}, ${label}" data-id="${id}" class="island ${classes}" style="top:${y}px;left:${x}px" ${phase === 'running' ? 'aria-disabled="true"' : ''}><span class="halo"></span><img class="piece" alt="" draggable="false" src="assets/${n.kind}.webp">${icon ? `<span class="tag">${ic(icon)}</span>` : ''}<span class="name"><b class="status-dot"></b><span class="saved-check">${ic('check')}</span>${tagName}</span></button>`;
     })
     .join('');
   if (selected !== undefined)
     islands.querySelector('[data-id="' + selected + '"]')?.focus({ preventScroll: true });
 }
-function forecast() {
-  return `<div class="forecast">${art('cloud')}<div class="forecast-tag">${ic('cloud-lightning')} Forecast</div><h2>Lightning storm</h2><p>${map.forecast}</p></div>`;
+function forecast(r) {
+  const changed = r.shields.size || r.diverted.size;
+  const struck = new Intl.ListFormat('en').format([...r.down].map((i) => byId(i).name));
+  const desc = !changed
+    ? map.forecast
+    : !struck
+      ? 'Every strike is blocked. Check that the districts still have a power source.'
+      : struck +
+        ' will go offline. ' +
+        (r.win ? 'Every district has power after the storm.' : 'Keep a route to each district.');
+  return `<div class="forecast">${art('cloud')}<div class="forecast-tag">${ic('cloud-lightning')} Forecast</div><h2>${changed ? (r.diverted.size ? 'Strike redirected' : 'Shield active') : 'Lightning storm'}</h2><p>${desc}</p></div>`;
 }
 function actionRow() {
   return `<div class="actions">${showButton('undo', 'undo-2', 'Undo', !plan.length && (!sandbox || !historyStack.length))}${showButton('reset', sandbox ? 'trash-2' : 'rotate-ccw', sandbox ? 'Clear' : 'Reset', !sandbox && !plan.length)}</div>`;
@@ -335,17 +543,56 @@ function actionRow() {
 function runblock() {
   return `<div class="runblock">${actionRow()}<button data-action="run" class="primary">${ic('play')} Run simulation</button></div>`;
 }
+function toolCard(t, r, teaching = false) {
+  const [title, desc, pic] = info[t],
+    num = count(map, plan, t);
+  const error = toolProblem(t, r);
+  const done = teaching && plan.some((p) => p.type === t);
+  const active = teaching && currentDrill()?.type === t;
+  const lock = teaching ? !active : !!error;
+  const helper = done ? 'Placed' : error || desc;
+  return `<button class="tool kit-${t} ${active && !tool ? 'tryme' : ''}" data-tool="${t}" aria-pressed="${tool === t}" aria-label="${title}, ${price[t]} coins. ${helper}" aria-disabled="${lock}" ${teaching && !active ? 'disabled' : ''}><span class="tile">${art(pic)}</span><span class="tooltext"><strong>${title}</strong>${teaching ? `<small>${helper}</small>` : ''}</span><span class="cost">${done ? ic('circle-check') : num === 0 ? (map.limits?.[t] === 0 ? 'None' : 'Used') : coin + price[t]}</span></button>`;
+}
+function toolPrompt() {
+  if (!tool) return '';
+  if (tool === 'line') return start === null ? 'Choose a starting site' : 'Now choose the other end';
+  if (tool === 'splitter')
+    return start === null
+      ? 'Choose a starting site'
+      : branch === null
+        ? 'Pick destination 1 of 2'
+        : 'Pick destination 2 of 2';
+  if (tool === 'rod') return start === null ? 'Choose a site to spare' : 'Choose a site to sacrifice';
+  return tool === 'shield' ? 'Choose a threatened site' : 'Choose a district';
+}
+function toolGuide(r) {
+  const [label, , , explain] = info[tool];
+  const stock = count(map, plan, tool);
+  let description = explain;
+  if (start !== null) {
+    const first = byId(start).name;
+    description =
+      tool === 'rod'
+        ? `Save ${first} by sending its strike to a different supply site. That site will fail.`
+        : branch !== null
+          ? `${first} will link to ${byId(branch).name} and one more site. Choose the last destination.`
+          : r.depth.has(start)
+            ? `${first} has power after the storm. Tap ${tool === 'line' ? 'a site' : 'two sites'} to share it.`
+            : `${first} needs power. Link it to a site with a surviving supply.`;
+  }
+  return `<div class="forecast explain-tool"><div class="forecast-tag">${ic('mouse-pointer-click')} ${label} ${Number.isFinite(stock) ? ' · ' + stock + ' left' : ''}</div><h2>${toolPrompt()}</h2><p>${description}</p><button aria-label="Cancel tool" class="canceltool" data-action="cancelTool">${ic('x')}</button></div>`;
+}
+function meters(r) {
+  const k = r.targets.length - r.lost.length;
+  return `<div class="meters"><div class="budget"><span>Budget</span><span class="cost">${coin}${map.budget - cost(plan)}</span></div><button data-action="preview" class="projected ${r.win ? 'safe' : ''}" aria-pressed="${preview}" title="Preview the grid after the storm" aria-label="Preview storm, ${k} of ${r.targets.length} districts saved"><span>${ic('eye')} ${preview ? 'Show grid' : 'After storm'}</span><strong>${k} / ${r.targets.length} <small>safe</small></strong></button></div>`;
+}
 function gamepanel() {
-  const money = map.budget - cost(plan);
-  return `${forecast()}<div class="spread budget"><span>Budget</span><span class="cost">${coin}${money}</span></div>
- <div class="tools"><div class="group-title"><h2 class="${tool ? 'toolstep' : ''}">${tool === 'line' ? (start === null ? 'Pick the first site' : 'Pick the second site') : tool === 'shield' ? 'Tap a threatened site' : tool === 'battery' ? 'Tap a district' : 'Build tools'}</h2><button class="hint" data-action="hint">${ic('lightbulb')} Hint</button></div>
+  const r = simulate(map, plan);
+  if (drilling()) return trainingPanel(r);
+  return `${tool ? toolGuide(r) : forecast(r)}${meters(r)}
+ <div class="tools toolkit"><div class="group-title"><h2>Build tools</h2><button class="hint" data-action="hint">${ic('lightbulb')} Hint</button></div>
  ${Object.keys(price)
-   .map((t) => {
-     const [title, desc, pic] = info[t],
-       num = count(map, plan, t);
-     const hint = Number.isFinite(num) ? (num === 0 ? 'None left' : num + ' left') : desc;
-     return `<button class="tool" data-tool="${t}" aria-pressed="${tool === t}" ${num === 0 || price[t] > money ? 'disabled' : ''}><span class="tile">${art(pic)}</span><span class="tooltext"><strong>${title}</strong><small>${hint}</small></span><span class="cost">${coin}${price[t]}</span></button>`;
-   })
+   .map((t) => toolCard(t, r))
    .join('')}</div>${runblock()}`;
 }
 function editorPanel() {
@@ -378,96 +625,161 @@ function redraw(refit = false) {
   if (refit) fit();
   mission();
   renderPanel();
+  board.classList.toggle('preview', preview);
   resize();
 }
-function allowedRod(n,r){
- return !district(n)&&!map.danger.includes(n.id)&&!r.sacrifices.has(n.id);
+function allowedRod(n, r) {
+  return !district(n) && !map.danger.includes(n.id) && !r.sacrifices.has(n.id);
 }
-function isTarget(id,r){
- const n=byId(id);
- if(sandbox)return tool==='line'&&start!==null&&id!==start&&!r.graph.get(start).includes(id);
- if(drilling())return id===lessonTarget();
- if(routes.includes(tool)){
-   if(r.down.has(id)||id===start||id===branch)return false;
-   return start===null?map.nodes.filter(m=>m.id!==id&&!r.down.has(m.id)&&!r.graph.get(id).includes(m.id)).length>=(tool==='line'?1:2):!r.graph.get(start).includes(id);
- }
- if(tool==='rod'&&start!==null)return allowedRod(n,r);
- if(['rod','shield'].includes(tool))return r.down.has(id)&&map.danger.includes(id);
- return district(n)&&!r.batteries.has(id)&&!r.generators.has(id);
+function isTarget(id, r) {
+  const n = byId(id);
+  if (sandbox)
+    return tool === 'line' && start !== null && id !== start && !r.graph.get(start).includes(id);
+  if (drilling()) return id === lessonTarget();
+  if (routes.includes(tool)) {
+    if (r.down.has(id) || id === start || id === branch) return false;
+    return start === null
+      ? map.nodes.filter((m) => m.id !== id && !r.down.has(m.id) && !r.graph.get(id).includes(m.id))
+          .length >= (tool === 'line' ? 1 : 2)
+      : !r.graph.get(start).includes(id);
+  }
+  if (tool === 'rod' && start !== null) return allowedRod(n, r);
+  if (['rod', 'shield'].includes(tool)) return r.down.has(id) && map.danger.includes(id);
+  return district(n) && !r.batteries.has(id) && !r.generators.has(id);
 }
-function toolProblem(t,r){
- if(!count(map,plan,t))return 'Out of stock';
- if(price[t]>map.budget-cost(plan))return 'Need '+(price[t]-map.budget+cost(plan))+' more coins';
- if(['shield','rod'].includes(t)&&!map.danger.some(id=>r.down.has(id)))return 'No strikes left';
- if(t==='rod'&&!map.nodes.some(n=>allowedRod(n,r)))return 'No safe targets';
- if(['battery','generator'].includes(t)&&!r.targets.some(n=>!r.batteries.has(n.id)&&!r.generators.has(n.id)))return 'No free districts';
- if(routes.includes(t)&&!map.nodes.some(n=>!r.down.has(n.id)&&map.nodes.filter(m=>m.id!==n.id&&!r.down.has(m.id)&&!r.graph.get(n.id).includes(m.id)).length>=(t==='line'?1:2)))return 'No open route';
- return '';
+function toolProblem(t, r) {
+  if (!count(map, plan, t))
+    return map.limits?.[t] === 0 ? 'Unavailable in this level' : 'All used. Undo to get one back.';
+  if (price[t] > map.budget - cost(plan))
+    return 'Need ' + (price[t] - map.budget + cost(plan)) + ' more coins';
+  if (['shield', 'rod'].includes(t) && !map.danger.some((id) => r.down.has(id))) return 'No strikes left';
+  if (t === 'rod' && !map.nodes.some((n) => allowedRod(n, r))) return 'No safe targets';
+  if (
+    ['battery', 'generator'].includes(t) &&
+    !r.targets.some((n) => !r.batteries.has(n.id) && !r.generators.has(n.id))
+  )
+    return 'No free districts';
+  if (
+    routes.includes(t) &&
+    !map.nodes.some(
+      (n) =>
+        !r.down.has(n.id) &&
+        map.nodes.filter((m) => m.id !== n.id && !r.down.has(m.id) && !r.graph.get(n.id).includes(m.id))
+          .length >= (t === 'line' ? 1 : 2),
+    )
+  )
+    return 'No open route';
+  return '';
 }
-function clearTool(){
- tool='';start=null;branch=null;preview=false;wireCancel()
+function clearTool() {
+  tool = '';
+  start = null;
+  branch = null;
+  preview = false;
+  wireCancel();
 }
-function selectTool(t){
- if(phase!=='plan')return;
- if(drilling()&&currentDrill()?.type!==t)return notice('Follow the highlighted step or skip the tutorial.');
- if(!sandbox){
-   const error=toolProblem(t,simulate(map,plan));
-   if(error)return notice(info[t][0]+' · '+error);
- }
- const next=tool===t?'':t;
- clearTool();tool=next;sound();renderPanel();renderGrid();
- notice(!sandbox?'':tool?(names[t]?'Tap empty space to place '+names[t]+'.':tool==='line'?'Tap two sites or drag between them.':info[t][3]):'');
+function selectTool(t) {
+  if (phase !== 'plan') return;
+  if (drilling() && currentDrill()?.type !== t)
+    return notice('Follow the highlighted step or skip the tutorial.');
+  if (!sandbox) {
+    const error = toolProblem(t, simulate(map, plan));
+    if (error) return notice(info[t][0] + ' · ' + error);
+  }
+  const next = tool === t ? '' : t;
+  clearTool();
+  tool = next;
+  sound();
+  redraw();
+  notice(
+    !sandbox
+      ? ''
+      : tool
+        ? names[t]
+          ? 'Tap empty space to place ' + names[t] + '.'
+          : tool === 'line'
+            ? 'Tap two sites or drag between them.'
+            : info[t][3]
+        : '',
+  );
 }
-function addPlan(p){
- const error=valid(map,plan,p);
- if(error)return notice(error);
- const before=simulate(map,plan);
- plan.push(p);
- if(!drilling())drafts[level]=plan;
- const after=simulate(map,plan),rescued=before.lost.filter(n=>after.powered.has(n.id)),dropped=after.lost.filter(n=>before.powered.has(n.id));
- clearTool();sound('build');redraw();
- if(drilling()){notice('');return}
- let text=info[p.type][0]+' placed';
- if(routes.includes(p.type))text=p.type==='splitter'?'Two lines built':'Line built';
- if(p.type==='rod')text='Strike moved to '+byId(p.b).name;
- if(dropped.length)text+=' · '+dropped.length+' newly at risk';
- else if(rescued.length)text+=' · '+(rescued.length===1?rescued[0].name+' saved':rescued.length+' districts saved');
- else if(routes.includes(p.type)&&!after.depth.has(p.a))text+=' · Connect to a source to send power.';
- else if(!rescued.length)text+=' · No change in coverage';
- notice(text);
+function addPlan(p) {
+  const error = valid(map, plan, p);
+  if (error) return notice(error);
+  const before = simulate(map, plan);
+  plan.push(p);
+  if (!drilling()) drafts[level] = plan;
+  const after = simulate(map, plan),
+    rescued = before.lost.filter((n) => after.powered.has(n.id)),
+    dropped = after.lost.filter((n) => before.powered.has(n.id));
+  clearTool();
+  sound('build');
+  redraw();
+  if (drilling()) {
+    notice('');
+    return;
+  }
+  let text = info[p.type][0] + ' placed';
+  if (routes.includes(p.type)) text = p.type === 'splitter' ? 'Two lines built' : 'Line built';
+  if (p.type === 'rod') text = 'Strike moved to ' + byId(p.b).name;
+  if (dropped.length) text += ' · ' + dropped.length + ' newly at risk';
+  else if (rescued.length)
+    text +=
+      ' · ' + (rescued.length === 1 ? rescued[0].name + ' saved' : rescued.length + ' districts saved');
+  else if (routes.includes(p.type) && !after.depth.has(p.a))
+    text += ' · Connect to a source to send power.';
+  else if (!rescued.length) text += ' · No change in coverage';
+  notice(text);
 }
-function firstEnd(id){
- if(sandbox)return '';
- const r=simulate(map,plan);
- if(isTarget(id,r))return '';
- if(tool==='rod')return 'Pick a threatened site with an orange bolt first.';
- if(r.down.has(id))return 'This site will fail. Choose a different site or shield it first.';
- return tool==='splitter'?'Choose a start with two open connections.':'No new connections here. Try a different site.';
+function firstEnd(id) {
+  if (sandbox) return '';
+  const r = simulate(map, plan);
+  if (isTarget(id, r)) return '';
+  if (tool === 'rod') return 'Pick a threatened site with an orange bolt first.';
+  if (r.down.has(id)) return 'This site will fail. Choose a different site or shield it first.';
+  return tool === 'splitter'
+    ? 'Choose a start with two open connections.'
+    : 'No new connections here. Try a different site.';
 }
-function pickEnd(id){
- if(start===null){
-  const error=firstEnd(id);if(error)return notice(error);
-  start=id; sound();notice(sandbox?'Now choose the other end of the line.':'');
- }else if(id===start){
-  start=null;branch=null;notice('Start cleared. Choose another site.');
- }else if(sandbox){
-  if(map.links.some(e=>same(e,start,id)))return notice('These two sites are already connected.');
-  return updateMap(m=>m.links.push([start,id]));
- }else if(tool==='splitter'&&branch===null){
-  const r=simulate(map,plan);
-  if(!isTarget(id,r))return notice(r.down.has(id)?'This site will fail. Try a safe destination.':'Already connected. Pick a different destination.');
-  branch=id;sound();notice('');
- }else return addPlan({type:tool,a:start,b:branch??id,...(branch===null?{}:{c:id})});
- renderPanel();renderGrid();
+function pickEnd(id) {
+  if (start === null) {
+    const error = firstEnd(id);
+    if (error) return notice(error);
+    start = id;
+    sound();
+    notice(sandbox ? 'Now choose the other end of the line.' : '');
+  } else if (id === start) {
+    start = null;
+    branch = null;
+    notice('Start cleared. Choose another site.');
+  } else if (sandbox) {
+    if (map.links.some((e) => same(e, start, id)))
+      return notice('These two sites are already connected.');
+    return updateMap((m) => m.links.push([start, id]));
+  } else if (tool === 'splitter' && branch === null) {
+    const r = simulate(map, plan);
+    if (!isTarget(id, r))
+      return notice(
+        r.down.has(id)
+          ? 'This site will fail. Try a safe destination.'
+          : 'Already connected. Pick a different destination.',
+      );
+    branch = id;
+    sound();
+    notice('');
+  } else return addPlan({ type: tool, a: start, b: branch ?? id, ...(branch === null ? {} : { c: id }) });
+  renderPanel();
+  renderGrid();
 }
 function inspect(id) {
   const n = byId(id);
   const s = display();
- if(phase==='plan'&&!sandbox&&!drilling()&&district(n)){
-  const projection=simulate(map,plan);
-  if(!projection.powered.has(id))return notice(n.name+' will lose power. Connect it to a surviving source.');
-  return notice(n.name+' is covered by '+routeText(projection,id)+'.');
- }
+  if (phase === 'plan' && !sandbox && !drilling() && district(n)) {
+    const projection = simulate(map, plan);
+    if (!projection.powered.has(id))
+      return notice(n.name + ' will lose power. Connect it to a surviving source.');
+    return notice(n.name + ' is covered by ' + routeText(projection, id) + '.');
+  }
   const text = s.down.has(id)
     ? 'was struck by lightning.'
     : s.batteries.has(id)
@@ -491,8 +803,9 @@ function clickSite(id) {
     inspect(id);
     return;
   }
-if(drilling()&&id!==lessonTarget())return notice('Tap '+byId(lessonTarget()).name+' to continue.');
- if(routes.includes(tool)||tool==='rod')return pickEnd(id);
+  if (drilling() && id !== lessonTarget())
+    return notice('Tap ' + byId(lessonTarget()).name + ' to continue.');
+  if (routes.includes(tool) || tool === 'rod') return pickEnd(id);
   if (!sandbox) {
     addPlan({ type: tool, a: id });
     return;
@@ -517,6 +830,11 @@ if(drilling()&&id!==lessonTarget())return notice('Tap '+byId(lessonTarget()).nam
 }
 
 function setMode(s, i = level) {
+  if (drilling()) {
+    store('training', true);
+    lesson = null;
+    document.body.classList.remove('training');
+  }
   stop();
   modal.close();
   sandbox = s;
@@ -549,7 +867,7 @@ function begin() {
   if (phase !== 'plan') return;
   if (sandbox && (!map.nodes.some(source) || !map.nodes.some(district)))
     return notice('Add a power source and a district to test the grid.');
-  if(drilling()&&currentDrill())return notice('Finish the highlighted step first.');
+  if (drilling() && currentDrill()) return notice('Finish the highlighted step first.');
   clearTool();
   notice('');
   phase = 'running';
@@ -590,7 +908,7 @@ function begin() {
   later(1940, () => {
     phase = 'done';
     $('flashes').innerHTML = '';
-    if (!sandbox&&!drilling()) {
+    if (!sandbox && !drilling()) {
       progress[level] = Math.max(progress[level], score(map, plan));
       store('progress', progress);
     }
@@ -625,6 +943,7 @@ function celebrate() {
   });
 }
 function afterPanel() {
+  if (drilling()) return trainingResult();
   const r = results,
     k = r.targets.length - r.lost.length,
     win = r.win,
@@ -672,6 +991,24 @@ function choose(template = false) {
   );
 }
 function how() {
+  if (!sandbox) {
+    dialog(
+      'How to play',
+      `<button class="primary replayhelp" data-action="teach">${ic('book-open')} ${drilling() ? 'Restart' : 'Replay'} tutorial</button>
+  <div class="steps quickguide">
+  <p>Farms and dams make power. Lines carry it both ways through working sites. Keep Homes, Downtown, Factory and Hospital online through every orange strike.</p>
+  <p>Choose a tool, then tap the highlighted sites. Green checks show districts that will survive. Tap <strong>After storm</strong> for a preview. Undo refunds the last purchase.</p>
+  <div class="manual">${Object.keys(price)
+    .map(
+      (t) =>
+        `<div>${art(info[t][2])}<div><h3>${info[t][0]} <span>${price[t]} coins</span></h3><p>${info[t][3]}</p></div></div>`,
+    )
+    .join('')}</div>
+  <p>Blue lines are yours. Crossing lines only connect at buildings. If a site fails, all its lines stop carrying power.</p>
+  <p>Earn three stars for the cheapest win, two for up to 50 coins extra and one for any other win. Try Sandbox to build your own grid.</p></div><button class="secondary" data-action="close">Back to game</button>`,
+    );
+    return;
+  }
   const step = (i, title, t) => `<div class="step">${ic(i)}<div><h3>${title}</h3><p>${t}</p></div></div>`;
   dialog(
     sandbox ? 'Sandbox guide' : 'How to play',
@@ -685,7 +1022,7 @@ function how() {
           step(
             'cable',
             'Connect and move',
-            'Select Link, then tap two sites. Lines work in both directions. Move lets you drag a site or tap a site and its new location. Erase removes a site or line.',
+            'Select Link and tap two sites or drag between them. Power flows both ways. Move lets you drag a site or tap a site and its new location. Erase removes a site or line.',
           ) +
           step(
             'zap',
@@ -697,42 +1034,27 @@ function how() {
             'Keep a copy',
             'Your layout saves in this browser when storage is available. Save downloads a JSON layout. Load opens a saved file.',
           )
-        : step(
-            'target',
-            'Keep every district online',
-            'Homes, hospitals, factories and downtown need power. Wind, solar and hydro supply it. All working sites can pass power along lines in either direction.',
-          ) +
-          step(
-            'cloud-lightning',
-            'Check the storm forecast',
-            'Orange bolts mark the sites that will fail together. A failed site cannot send or receive power. Lines can cross without connecting.',
-          ) +
-          step(
-            'cable',
-            'Choose a tool, then tap the grid',
-            'A power line connects two sites. A shield protects a marked site. A battery keeps one district online but cannot power its neighbours.',
-          ) +
-          step(
-            'star',
-            'Run the simulation',
-            'Try as often as you like. Spend the lowest possible amount for three stars, up to 50 more for two, or finish within budget for one. Your best stars save in this browser.',
-          )
+        : ''
     }</div><button class="primary" data-action="close">Got it</button>`,
   );
 }
-function routeText(r,id){
- if(!r.depth.has(id))return r.batteries.has(id)?'a local battery':'no route';
- let depth=r.depth.get(id),n=id;
- while(depth>0){ n=r.graph.get(n).find(other=>r.depth.get(other)===depth-1);depth--}
- return r.generators.has(n)?byId(n).name+' generator':byId(n).name
+function routeText(r, id) {
+  if (!r.depth.has(id)) return r.batteries.has(id) ? 'a local battery' : 'no route';
+  let depth = r.depth.get(id),
+    n = id;
+  while (depth > 0) {
+    n = r.graph.get(n).find((other) => r.depth.get(other) === depth - 1);
+    depth--;
+  }
+  return r.generators.has(n) ? byId(n).name + ' generator' : byId(n).name;
 }
 function analysis() {
   const prior = simulate(map, [], true),
     r = results;
   dialog(
     'Storm analysis',
-    `<p class="explain">Compare the same strikes with and without your upgrades. Check which supply reaches each district.</p><div class="comparison"><b>District</b><b>Original</b><b>Your plan</b>
- ${r.targets.map((n) => `<strong>${n.name}</strong><span>${prior.powered.has(n.id) ? 'Online' : 'Offline'}</span><span class="${r.powered.has(n.id) ? 'good' : 'bad'}">${r.powered.has(n.id)?routeText(r,n.id):'Offline'}</span>`).join('')}</div>
+    `<p class="explain">Compare the original forecast with your plan. Check which supply reaches each district.</p><div class="comparison"><b>District</b><b>Original</b><b>Your plan</b>
+ ${r.targets.map((n) => `<strong>${n.name}</strong><span>${prior.powered.has(n.id) ? 'Online' : 'Offline'}</span><span class="${r.powered.has(n.id) ? 'good' : 'bad'}">${r.powered.has(n.id) ? routeText(r, n.id) : 'Offline'}</span>`).join('')}</div>
  <p class="explain">Each online district lists its supply along a shortest working route. A battery only powers its own district.</p><button class="primary" data-action="close">Back to grid</button>`,
   );
 }
@@ -749,6 +1071,7 @@ function updateMap(change) {
   redraw();
 }
 function reset() {
+  if (drilling()) return teach(lesson);
   stop();
   if (sandbox) {
     updateMap((m) => Object.assign(m, empty()));
@@ -759,6 +1082,11 @@ function reset() {
   }
 }
 function undo() {
+  if (drilling() && tool) {
+    clearTool();
+    redraw();
+    return;
+  }
   if (phase !== 'plan') return;
   if (sandbox && historyStack.length) {
     custom = map = historyStack.pop();
@@ -798,6 +1126,24 @@ function importMap() {
   input.click();
 }
 const actions = {
+  teach: () => teach(),
+  finishPractice,
+  lessonNext: () => (lesson < 2 ? teach(lesson + 1) : finishPractice()),
+  help: how,
+  cancelTool: () => {
+    clearTool();
+    notice('');
+    redraw();
+  },
+  preview: () => {
+    preview = !preview;
+    if (preview) {
+      clearTool();
+      preview = true;
+    }
+    notice(preview ? 'Storm preview · Tap Show grid to return.' : '');
+    redraw();
+  },
   undo,
   reset,
   risk,
@@ -821,7 +1167,7 @@ const actions = {
     ),
 };
 $('how').onclick = how;
-$('challenges').onclick = () => (sandbox ? setMode(false) : choose());
+$('challenges').onclick = () => (sandbox || drilling() ? setMode(false) : choose());
 $('sandbox').onclick = () => (sandbox ? how() : setMode(true));
 modal.onclick = (e) => {
   if (e.target === modal) modal.close();
@@ -848,8 +1194,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     clearTool();
     notice('');
-    renderPanel();
-    renderGrid();
+    redraw();
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
@@ -861,7 +1206,7 @@ document.addEventListener('keydown', (e) => {
     !e.ctrlKey &&
     !e.metaKey &&
     !e.altKey &&
-    ['1','2','3','4','5','6'].includes(e.key)
+    ['1', '2', '3', '4', '5', '6'].includes(e.key)
   )
     selectTool(Object.keys(price)[+e.key - 1]);
 });
@@ -886,39 +1231,54 @@ function place(e, id = null) {
   const next = Array.from({ length: 12 }, (_, i) => i).find((i) => !byId(i));
   updateMap((m) => m.nodes.push({ kind: tool, id: next, x, y, name: names[tool] }));
 }
-let wire=null;
-function wireCancel(){
- if(wire&&board.hasPointerCapture(wire.pointer))board.releasePointerCapture(wire.pointer);
- wire=null;
- if($('wireghost'))$('wireghost').replaceChildren();
- islands.querySelectorAll('.aiming,.linkstart').forEach(el=>el.classList.remove('aiming','linkstart'));
+let wire = null;
+function wireCancel() {
+  if (wire && board.hasPointerCapture(wire.pointer)) board.releasePointerCapture(wire.pointer);
+  wire = null;
+  if ($('wireghost')) $('wireghost').replaceChildren();
+  islands
+    .querySelectorAll('.aiming,.linkstart')
+    .forEach((el) => el.classList.remove('aiming', 'linkstart'));
 }
-function ghostLine(origin,e){
- const node=document.elementFromPoint(e.clientX,e.clientY)?.closest('.island');
- const target=node?Number(node.dataset.id):null;
- if(target===origin)return wireCancelGhost();
- const [x,y]=pos(byId(origin)),c=point(e);
- const [a,b]=node?pos(byId(target)):[c.x*vw/100,c.y*vh/100];
- let color='#8cdafa';
- if(node){
-  const existing=simulate(map,plan,false).graph.get(origin).includes(target);
-  if(existing||(!sandbox&&simulate(map,plan).down.has(target)))color='#ff917d';
- }
- const ghost=$('wireghost');if(!ghost)return;
- const line=`M${x} ${y} L${a} ${b}`;
- ghost.innerHTML=`<g fill="none" stroke="${color}" stroke-linecap="round"><path d="${line}" stroke-width="10" opacity=".15"/><path d="${line}" stroke-width="3.8" stroke-dasharray="7 8"/>${node?'':`<circle cx="${a}" cy="${b}" r="6" stroke-width="2"/>`}</g>`;
- islands.querySelector('.aiming')?.classList.remove('aiming');node?.classList.add('aiming');
+function ghostLine(origin, e) {
+  const node = document.elementFromPoint(e.clientX, e.clientY)?.closest('.island');
+  const target = node ? Number(node.dataset.id) : null;
+  if (target === origin) return wireCancelGhost();
+  const [x, y] = pos(byId(origin)),
+    c = point(e);
+  const [a, b] = node ? pos(byId(target)) : [(c.x * vw) / 100, (c.y * vh) / 100];
+  let color = '#8cdafa';
+  if (node) {
+    const existing = simulate(map, plan, false).graph.get(origin).includes(target);
+    if (existing || (!sandbox && simulate(map, plan).down.has(target))) color = '#ff917d';
+  }
+  const ghost = $('wireghost');
+  if (!ghost) return;
+  const line = `M${x} ${y} L${a} ${b}`;
+  ghost.innerHTML = `<g fill="none" stroke="${color}" stroke-linecap="round"><path d="${line}" stroke-width="10" opacity=".15"/><path d="${line}" stroke-width="3.8" stroke-dasharray="7 8"/>${node ? '' : `<circle cx="${a}" cy="${b}" r="6" stroke-width="2"/>`}</g>`;
+  islands.querySelector('.aiming')?.classList.remove('aiming');
+  node?.classList.add('aiming');
 }
-function wireCancelGhost(){
- $('wireghost')?.replaceChildren();islands.querySelector('.aiming')?.classList.remove('aiming')
+function wireCancelGhost() {
+  $('wireghost')?.replaceChildren();
+  islands.querySelector('.aiming')?.classList.remove('aiming');
 }
-board.addEventListener('pointerleave',()=>{if(!wire)wireCancelGhost()})
+board.addEventListener('pointerleave', () => {
+  if (!wire) wireCancelGhost();
+});
 board.addEventListener('pointerdown', (e) => {
   if (!e.isPrimary || e.button !== 0 || e.target.closest('.mission,.boardfooter') || phase === 'running')
     return;
   const node = e.target.closest('.island');
-  if(node&&tool==='line'&&(start===null||start===Number(node.dataset.id))){
-     wire={a:Number(node.dataset.id),x:e.clientX,y:e.clientY,pointer:e.pointerId,started:false};return;
+  if (node && tool === 'line' && (start === null || start === Number(node.dataset.id))) {
+    wire = {
+      a: Number(node.dataset.id),
+      x: e.clientX,
+      y: e.clientY,
+      pointer: e.pointerId,
+      started: false,
+    };
+    return;
   }
   const moving = sandbox && tool === 'move' && node && phase === 'plan';
   if (!moving && node) return;
@@ -935,15 +1295,24 @@ board.addEventListener('pointerdown', (e) => {
   };
 });
 board.addEventListener('pointermove', (e) => {
- if(wire&&wire.pointer===e.pointerId){
-  if(!wire.started&&Math.hypot(e.clientX-wire.x,e.clientY-wire.y)<7)return;
-  if(!wire.started){
-   wire.started=true;board.setPointerCapture(e.pointerId);
-   islands.querySelector('[data-id="'+wire.a+'"]')?.classList.add('linkstart')
+  if (wire && wire.pointer === e.pointerId) {
+    if (!wire.started && Math.hypot(e.clientX - wire.x, e.clientY - wire.y) < 7) return;
+    if (!wire.started) {
+      wire.started = true;
+      board.setPointerCapture(e.pointerId);
+      islands.querySelector('[data-id="' + wire.a + '"]')?.classList.add('linkstart');
+    }
+    ghostLine(wire.a, e);
+    return;
   }
-  ghostLine(wire.a,e);return
- }
- if(!gesture&&e.pointerType==='mouse'&&routes.includes(tool)&&start!==null&&phase==='plan')ghostLine(start,e);
+  if (
+    !gesture &&
+    e.pointerType === 'mouse' &&
+    routes.includes(tool) &&
+    start !== null &&
+    phase === 'plan'
+  )
+    ghostLine(start, e);
   if (!gesture || gesture.id !== e.pointerId) return;
   const g = gesture,
     dx = e.clientX - g.x,
@@ -965,16 +1334,16 @@ board.addEventListener('pointercancel', () => {
   renderGrid();
 });
 board.addEventListener('pointerup', (e) => {
- if(wire&&wire.pointer===e.pointerId){
-  const {a,started}=wire;
-  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.island');
-  wireCancel();
-  if(!started)return;
-  if(!target||+target.dataset.id===a)return notice('Drop the line on a different building.');
-  if(start===null)clickSite(a);
-  if(start===a)clickSite(Number(target.dataset.id));
-  return
- }
+  if (wire && wire.pointer === e.pointerId) {
+    const { a, started } = wire;
+    const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.island');
+    wireCancel();
+    if (!started) return;
+    if (!target || +target.dataset.id === a) return notice('Drop the line on a different building.');
+    if (start === null) clickSite(a);
+    if (start === a) clickSite(Number(target.dataset.id));
+    return;
+  }
   if (!gesture || gesture.id !== e.pointerId) return;
   const g = gesture;
   gesture = null;
@@ -991,7 +1360,8 @@ board.addEventListener('pointerup', (e) => {
   if (names[tool]) place(e);
 });
 audioUI();
-redraw();
+if (!read('training')) teach();
+else redraw();
 new ResizeObserver(resize).observe(board);
 
 function risk() {
@@ -1017,6 +1387,3 @@ function risk() {
  <div class="riskrows">${rows.map(({ site, impact }) => `<div class="riskrow"><strong>${orderedLabel(site)}</strong><div class="segments">${baseline.targets.map((_, i) => `<b class="${i < impact.length ? 'offline' : ''}"></b>`).join('')}</div><small>${impact.length} lost</small></div>`).join('')}</div><p class="impactnote">${finding}</p><button class="primary" data-action="close">Back to results</button>`,
   );
 }
-
-
-
