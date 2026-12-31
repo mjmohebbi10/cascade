@@ -2746,3 +2746,70 @@ dialog .primary {
     animation: none;
   }
 }
+/* Keep a dragged cable on the grid, even when the phone page can scroll. */
+#board.wiring .island {
+  touch-action: none;
+}
+#wires .traced {
+  stroke: var(--gold);
+}
+.island.traced .name {
+  border-color: var(--gold);
+  color: #ffebae;
+  background: #443420;
+}
+.island.traced .halo {
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 18px #ffc85952;
+}
+@media (min-width: 611px) {
+  #notice {
+    top: 25px;
+    bottom: auto;
+    left: auto;
+    right: var(--gutter);
+    transform: none;
+    max-width: 53%;
+  }
+}
+@media (min-width: 611px) and (max-width: 900px) {
+  body:not(.editing) #board {
+    height: clamp(420px, calc(100dvh - 462px), 78vw);
+  }
+  .projected {
+    min-width: 141px;
+  }
+}
+@media (max-width: 610px) {
+  #board:has(#notice:not([hidden])) .mission p {
+    visibility: hidden;
+  }
+  #notice {
+    top: 49px;
+    left: 15px;
+    transform: none;
+    max-width: calc(100% - 26px);
+    background: var(--bg);
+    border: none;
+    padding: 0;
+    text-align: left;
+    line-height: 1.25;
+    box-shadow: none;
+    border-radius: 3px;
+    font-size: 0.84rem;
+    color: #acf5ec;
+  }
+  body:not(.editing) #board {
+    height: clamp(321px, calc(100dvh - 403px), 119vw);
+  }
+}
+@media (max-width: 610px) and (max-height: 750px) {
+  #notice {
+    top: 45px;
+    font-size: 0.79rem;
+    max-width: 78%;
+  }
+  .mission:has(+ #notice:not([hidden])) .stars {
+    visibility: hidden;
+  }
+}

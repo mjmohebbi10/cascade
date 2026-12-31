@@ -166,15 +166,19 @@ $('sound').onclick = () => {
   audioStart();
   sound();
 };
-function notice(text, ms = 2700) {
+let trace = [];
+function notice(text, ms = 2700, path = []) {
   clearTimeout(noticeTimer);
+  if (trace.length || path.length) {
+    trace = path;
+    renderGrid();
+  }
   $('notice').hidden = !text;
   $('notice').textContent = text;
   if (text) noticeTimer = setTimeout(() => notice(''), ms);
 }
 const showButton = (a, i, t, disable = false) =>
   `<button data-action="${a}" ${disable ? 'disabled' : ''}>${ic(i)}${t}</button>`;
-// The IDs in the map stay fixed when the same puzzle is rearranged for a phone.
 // Each lesson uses its own plan. Practice never spends a challenge budget.
 const lessons = [
   {
@@ -200,8 +204,8 @@ const lessons = [
         steps: ['Tap Solar Farm', 'Tap Downtown', 'Tap Homes'],
         help: 'Hospital is safe. Use a splitter to save Downtown and Homes with two lines from the same farm.',
         tips: [
-          'Start both lines here. A splitter costs 175 coins. Two separate lines cost 200.',
-          'This is the first destination. The splitter needs one more before you pay.',
+          'Downtown will get the first line. A splitter costs 175 coins. Two separate lines cost 200.',
+          'The dotted line goes to Downtown. Tap Homes to finish both lines and pay once.',
         ],
       },
     ],
@@ -295,12 +299,21 @@ function trainingPanel(r) {
   const task = currentDrill(),
     step = drillIndex(),
     finished = !task;
-  const message = finished ? 'Run the storm' : tool ? task.steps[step] : task.action;
-  const desc = finished
-    ? 'Green checks mean a district is safe. Tap After storm to preview, or run the simulation to see the result.'
-    : !plan.length && !tool
-      ? map.intro
-      : (task.tips?.[step - 1] ?? task.help);
+  const message = preview
+    ? 'Check your routes'
+    : finished
+      ? 'Run the storm'
+      : tool
+        ? task.steps[step]
+        : task.action;
+  const desc = preview
+    ? 'Tap a district to trace its supply in gold. Dim buildings lost power. Tap Show grid to go back.'
+    : finished
+      ? 'Green checks mean a district is safe. Tap After storm to preview, or run the simulation to see the result.'
+      : !plan.length && !tool
+        ? map.intro
+        : (task.tips?.[step - 1] ?? task.help);
+  $('announce').textContent = message + '. ' + desc;
   return `<div class="coach-top"><div class="spread"><strong>Learn to play</strong><button class="skip" data-action="finishPractice">Skip tutorial</button></div><div class="pace">${lessons.map((l, i) => `<b class="${i <= lesson ? 'filled' : ''}"></b>`).join('')}</div></div>
  <div class="forecast coach">${art(!tool && !plan.length ? 'cloud' : finished ? 'shield' : info[task.type][2])}
  <div class="forecast-tag">${finished ? 'Ready to test' : tool ? 'Site ' + (step + 1) + ' of ' + task.ids.length : 'Tool ' + (plan.length + 1) + ' of 2'}</div>
@@ -424,12 +437,15 @@ function renderGrid() {
   if (!vw) return;
   const state = display(),
     selected = document.activeElement?.dataset?.id;
+  board.classList.toggle('wiring', tool === 'line');
   const base = map.links.length;
   const projected = simulate(map, plan);
   let svg = `<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>`;
   state.lines.forEach(([a, b], i) => {
     const alive = state.depth.has(a) && state.depth.has(b);
-    if ((state.depth.get(a) ?? Infinity) > (state.depth.get(b) ?? Infinity)) [a, b] = [b, a];
+    const traced = trace.some((id, i) => i > 0 && same([trace[i - 1], id], a, b));
+    const depth = traced ? projected.depth : state.depth;
+    if ((depth.get(a) ?? Infinity) > (depth.get(b) ?? Infinity)) [a, b] = [b, a];
     const [x, y] = pos(byId(a)),
       [x2, y2] = pos(byId(b));
     const len = Math.max(1, Math.hypot(x2 - x, y2 - y)),
@@ -449,7 +465,7 @@ function renderGrid() {
     const path = `M${x} ${y} Q${(x + x2) / 2 - ey * bend} ${(y + y2) / 2 + ex * bend} ${x2} ${y2}`;
     const color = !alive ? (i >= base ? '#597ba8' : '#52637b') : i >= base ? '#66b5ff' : '#38dfc5';
     const lw = vw < 620 ? 3.1 : 4.8;
-    svg += `<g stroke="${color}" fill="none" stroke-linecap="round"><path d="${path}" stroke-width="${lw + 8}" stroke-opacity=".115"/><path d="${path}" stroke-width="${lw + 3.5}" stroke-opacity=".19"/><path d="${path}" stroke-width="${lw}" ${!alive ? 'stroke-dasharray="4 9"' : ''}/>${alive ? `<path class="flow" d="${path}" stroke-width="${lw * 0.68}" stroke="#d9fff7" style="animation-delay:-${(i % 4) * 0.26}s"/>` : ''}</g>`;
+    svg += `<g class="${traced ? 'traced' : ''}" stroke="${color}" fill="none" stroke-linecap="round"><path d="${path}" stroke-width="${lw + 8}" stroke-opacity=".115"/><path d="${path}" stroke-width="${lw + 3.5}" stroke-opacity=".19"/><path d="${path}" stroke-width="${lw}" ${!alive ? 'stroke-dasharray="4 9"' : ''}/>${alive ? `<path class="flow" d="${path}" stroke-width="${lw * 0.68}" stroke="#d9fff7" style="animation-delay:-${(i % 4) * 0.26}s"/>` : ''}</g>`;
     if (sandbox && tool === 'delete' && phase === 'plan')
       svg += `<path data-edge="${i}" d="${path}" stroke="transparent" stroke-width="26" fill="none" style="pointer-events:stroke;cursor:pointer"/>`;
   });
@@ -485,6 +501,7 @@ function renderGrid() {
                   : '';
       const pick = phase === 'plan' && !!tool && isTarget(id, projected);
       const classes = [
+        trace.includes(id) ? 'traced' : '',
         pick ? 'pickable' : '',
         pick && drilling() ? 'tutorial-target' : '',
         gen ? 'gen' : '',
@@ -526,6 +543,14 @@ function renderGrid() {
     islands.querySelector('[data-id="' + selected + '"]')?.focus({ preventScroll: true });
 }
 function forecast(r) {
+  if (preview)
+    return (
+      '<div class="forecast">' +
+      art('cable') +
+      '<div class="forecast-tag">' +
+      ic('eye') +
+      ' Preview</div><h2>Check your routes</h2><p>Tap a district to trace its supply in gold. Dim buildings have lost power.</p></div>'
+    );
   const changed = r.shields.size || r.diverted.size;
   const struck = new Intl.ListFormat('en').format([...r.down].map((i) => byId(i).name));
   const desc = !changed
@@ -569,6 +594,9 @@ function toolGuide(r) {
   const [label, , , explain] = info[tool];
   const stock = count(map, plan, tool);
   let description = explain;
+  if (routes.includes(tool) && !r.depth.size)
+    description =
+      'No source survives. Add a generator or protect a source so your lines can carry power.';
   if (start !== null) {
     const first = byId(start).name;
     description =
@@ -578,13 +606,15 @@ function toolGuide(r) {
           ? `${first} will link to ${byId(branch).name} and one more site. Choose the last destination.`
           : r.depth.has(start)
             ? `${first} has power after the storm. Tap ${tool === 'line' ? 'a site' : 'two sites'} to share it.`
-            : `${first} needs power. Link it to a site with a surviving supply.`;
+            : !r.depth.size
+              ? 'This line will need power. Add a generator or save a source to make it work.'
+              : `${first} needs power. Link it to a site with a surviving supply.`;
   }
   return `<div class="forecast explain-tool"><div class="forecast-tag">${ic('mouse-pointer-click')} ${label} ${Number.isFinite(stock) ? ' · ' + stock + ' left' : ''}</div><h2>${toolPrompt()}</h2><p>${description}</p><button aria-label="Cancel tool" class="canceltool" data-action="cancelTool">${ic('x')}</button></div>`;
 }
 function meters(r) {
   const k = r.targets.length - r.lost.length;
-  return `<div class="meters"><div class="budget"><span>Budget</span><span class="cost">${coin}${map.budget - cost(plan)}</span></div><button data-action="preview" class="projected ${r.win ? 'safe' : ''}" aria-pressed="${preview}" title="Preview the grid after the storm" aria-label="Preview storm, ${k} of ${r.targets.length} districts saved"><span>${ic('eye')} ${preview ? 'Show grid' : 'After storm'}</span><strong>${k} / ${r.targets.length} <small>safe</small></strong></button></div>`;
+  return `<div class="meters"><div class="budget"><span>Budget</span><span class="cost">${coin}${map.budget - cost(plan)}</span></div><button data-action="preview" class="projected ${r.win ? 'safe' : ''}" aria-pressed="${preview}" title="Preview the grid after the storm" aria-label="${preview ? 'Show grid' : 'Preview storm'}, ${k} of ${r.targets.length} districts saved"><span>${ic('eye')} ${preview ? 'Show grid' : 'After storm'}</span><strong>${k} / ${r.targets.length} <small>safe</small></strong></button></div>`;
 }
 function gamepanel() {
   const r = simulate(map, plan);
@@ -653,7 +683,7 @@ function toolProblem(t, r) {
   if (price[t] > map.budget - cost(plan))
     return 'Need ' + (price[t] - map.budget + cost(plan)) + ' more coins';
   if (['shield', 'rod'].includes(t) && !map.danger.some((id) => r.down.has(id))) return 'No strikes left';
-  if (t === 'rod' && !map.nodes.some((n) => allowedRod(n, r))) return 'No safe targets';
+  if (t === 'rod' && !map.nodes.some((n) => allowedRod(n, r))) return 'No spare farm, dam or hub';
   if (
     ['battery', 'generator'].includes(t) &&
     !r.targets.some((n) => !r.batteries.has(n.id) && !r.generators.has(n.id))
@@ -774,11 +804,20 @@ function pickEnd(id) {
 function inspect(id) {
   const n = byId(id);
   const s = display();
-  if (phase === 'plan' && !sandbox && !drilling() && district(n)) {
-    const projection = simulate(map, plan);
+  if (!sandbox && district(n)) {
+    const projection = phase === 'done' ? s : simulate(map, plan);
     if (!projection.powered.has(id))
-      return notice(n.name + ' will lose power. Connect it to a surviving source.');
-    return notice(n.name + ' is covered by ' + routeText(projection, id) + '.');
+      return notice(
+        n.name +
+          (phase === 'done' ? ' lost power.' : ' will lose power.') +
+          ' Try a new route or backup.',
+      );
+    const path = supplyPath(projection, id);
+    return notice(
+      n.name + ' gets power from ' + routeText(projection, id) + '.',
+      3800,
+      path.length ? path : [id],
+    );
   }
   const text = s.down.has(id)
     ? 'was struck by lightning.'
@@ -997,7 +1036,7 @@ function how() {
       `<button class="primary replayhelp" data-action="teach">${ic('book-open')} ${drilling() ? 'Restart' : 'Replay'} tutorial</button>
   <div class="steps quickguide">
   <p>Farms and dams make power. Lines carry it both ways through working sites. Keep Homes, Downtown, Factory and Hospital online through every orange strike.</p>
-  <p>Choose a tool, then tap the highlighted sites. Green checks show districts that will survive. Tap <strong>After storm</strong> for a preview. Undo refunds the last purchase.</p>
+  <p>Choose a tool, then tap the highlighted sites. Green checks show districts that will survive. Tap <strong>After storm</strong> to preview your plan. Tap a district to see its power route in gold. Undo refunds the last purchase.</p>
   <div class="manual">${Object.keys(price)
     .map(
       (t) =>
@@ -1038,15 +1077,20 @@ function how() {
     }</div><button class="primary" data-action="close">Got it</button>`,
   );
 }
-function routeText(r, id) {
-  if (!r.depth.has(id)) return r.batteries.has(id) ? 'a local battery' : 'no route';
-  let depth = r.depth.get(id),
-    n = id;
-  while (depth > 0) {
-    n = r.graph.get(n).find((other) => r.depth.get(other) === depth - 1);
-    depth--;
+// Walk the simulation's distance labels back to one surviving source.
+function supplyPath(r, id) {
+  if (!r.depth.has(id)) return [];
+  const path = [id];
+  for (let d = r.depth.get(id); d > 0; d--) {
+    const next = r.graph.get(path.at(-1)).find((other) => r.depth.get(other) === d - 1);
+    path.push(next);
   }
-  return r.generators.has(n) ? byId(n).name + ' generator' : byId(n).name;
+  return path;
+}
+function routeText(r, id) {
+  const source = supplyPath(r, id).at(-1);
+  if (source === undefined) return r.batteries.has(id) ? 'a local battery' : 'no route';
+  return r.generators.has(source) ? byId(source).name + ' generator' : byId(source).name;
 }
 function analysis() {
   const prior = simulate(map, [], true),
@@ -1141,7 +1185,7 @@ const actions = {
       clearTool();
       preview = true;
     }
-    notice(preview ? 'Storm preview · Tap Show grid to return.' : '');
+    notice('');
     redraw();
   },
   undo,
