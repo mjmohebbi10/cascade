@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1729">
+<meta name="description" content="A grid puzzle game. Prepare a city for a storm, test your plan and design your own power network.">
+<title>Cascade · Grid Challenge</title>
+<link rel="icon" href="assets/mark.svg">
+<link rel="preload" href="assets/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script defer src="icons.js"></script>
+<script defer src="model.js"></script>
+<script defer src="game.js"></script>
+</head>
+<body>
+<header>
+ <div class="brand"><img src="assets/mark.svg" width="36" height="36" alt="">Cascade</div>
+ <nav aria-label="Game mode">
+  <button id="challenges" aria-pressed="true"><i data-i="gamepad-2"></i>Challenges</button>
+  <button id="sandbox" aria-pressed="false"><i data-i="box"></i>Sandbox</button>
+ </nav>
+ <div class="utilities">
+  <button id="how" aria-label="How to play"><i data-i="circle-question-mark"></i><span>How to play</span></button>
+  <span class="separator"></span>
+  <button id="sound" aria-label="Mute sound effects"><i data-i="volume-2"></i></button>
+ </div>
+</header>
+<main>
+ <section id="board" aria-label="Power grid">
+  <div id="camera"><div id="world">
+    <svg id="wires" aria-hidden="true"></svg><div id="islands"></div>
+    <div id="flashes" aria-hidden="true"></div>
+  </div></div>
+  <div class="mission" id="mission"></div>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <div class="boardfooter">
+    <div class="legend"><span><b></b>Powered</span><span><b></b>At risk</span><span><b></b>Offline</span></div>
+    <div class="zoom">
+      <button aria-label="Zoom out" title="Zoom out" id="less"><i data-i="minus"></i></button>
+      <button aria-label="Zoom in" title="Zoom in" id="more"><i data-i="plus"></i></button>
+      <span class="separator"></span>
+      <button id="fit" aria-label="Fit grid to view" title="Fit to view"><i data-i="scan"></i></button>
+    </div>
+  </div>
+ </section>
+ <aside id="panel" aria-label="Simulation controls"></aside>
+</main>
+<dialog id="modal" aria-labelledby="dialogTitle"><div id="inside"></div></dialog>
+<div id="announce" role="status" aria-live="polite" class="sr"></div>
+</body>
+</html>
