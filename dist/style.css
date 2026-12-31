@@ -2039,3 +2039,15 @@ dialog .primary {
     grid-template-columns: 1fr;
   }
 }
+.saved-check {display:none}
+.secured .status-dot {display:none}
+.secured .saved-check {display:inline-flex;color:var(--mint)}
+.saved-check svg{width:14px;height:14px;stroke-width:3.1}
+.secured .name{border-color:#309483;background:#143737}
+.gen{--accent:#ffb450}
+.protected{--accent:#70f9da}
+.gen .tag,.protected .tag{border-color:#ffefd3}
+.pickable .halo,.linkstart .halo,.aiming .halo{border:2px dashed #8cdfff;background:#73d9ff15}
+.aiming .halo,.linkstart .halo{border-color:var(--mint);box-shadow:0 0 20px #28fac050}
+.aiming .piece,.linkstart .piece{transform:translateY(-5px)}
+@media(max-width:610px){.saved-check svg{width:11px;height:11px}}
