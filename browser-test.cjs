@@ -16,7 +16,10 @@ const url = process.env.CASCADE_URL || 'http://127.0.0.1:8176/';
         });
         const page = await context.newPage(),
           errors = [];
-        page.on('pageerror', (e) => errors.push(e.message));
+        page.on('pageerror', (e) => {
+          console.error(e);
+          errors.push(e.message);
+        });
         page.setDefaultTimeout(3600);
         await page.goto(url);
         const click = (s) => (mobile ? page.locator(s).tap() : page.locator(s).click());
@@ -31,6 +34,79 @@ const url = process.env.CASCADE_URL || 'http://127.0.0.1:8176/';
         await click('#sound');
         await click('#how');
         await click('dialog .iconbtn');
+        const dragWire = async (from, to) => {
+          const site = (i) => page.locator('[data-id="' + i + '"]');
+          if (!mobile) return site(from).dragTo(site(to));
+          const touch = await context.newCDPSession(page);
+          const center = async (i) => {
+            const rect = await site(i).boundingBox();
+            return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+          };
+          const a = await center(from),
+            b = await center(to);
+          const send = (type, ...touchPoints) =>
+            touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+          await send('touchStart', a);
+          await send('touchMove', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+          await send('touchMove', b);
+          await send('touchEnd');
+          await touch.detach();
+        };
+        const checkPlan = async (amount, saved) => {
+          assert.equal(await page.evaluate(() => cost(plan)), amount);
+          assert.equal(await page.locator('.island.secured').count(), saved);
+        };
+        const use = async (type, ...ids) => {
+          await tool(type);
+          for (const id of ids) await node(id);
+        };
+        assert.equal(await page.locator('.coach h2').innerText(), 'Choose Power line');
+        assert.equal(await page.isDisabled('[data-action="run"]'), true);
+        await tool('line');
+        await node(4);
+        assert.match(await page.innerText('#notice'), /Wind Farm/);
+        await dragWire(0, 3);
+        await checkPlan(100, 1);
+        await use('splitter', 1, 4);
+        await checkPlan(100, 1);
+        await node(5);
+        await checkPlan(275, 3);
+        await act('preview');
+        assert.equal(await page.locator('.struck').count(), 1);
+        await act('preview');
+        await run();
+        assert.equal(await result(), 'Grid secured!');
+        await act('lessonNext');
+        await use('rod', 2, 0);
+        await use('shield', 3);
+        await checkPlan(340, 4);
+        await run();
+        assert.equal(await result(), 'Grid secured!');
+        await act('lessonNext');
+        await use('generator', 3);
+        await checkPlan(200, 2);
+        await use('battery', 5);
+        await checkPlan(350, 3);
+        await run();
+        assert.equal(await result(), 'Tutorial complete!');
+        await act('lessonNext');
+        assert.equal(await page.locator('.toolkit .tool').count(), 6);
+        await checkPlan(0, 0);
+        await act('preview');
+        await tool('line');
+        assert.doesNotMatch(await page.innerText('#mission'), /preview/i);
+        await dragWire(0, 3);
+        await checkPlan(100, 1);
+        assert.match(await page.innerText('#notice'), /Hospital saved/);
+        await click('#how');
+        await act('teach');
+        await act('finishPractice');
+        await checkPlan(100, 1);
+        await act('undo');
+        await use('shield', 2);
+        await checkPlan(250, 3);
+        assert.match(await page.innerText('.forecast'), /Shield active/);
+        await act('undo');
         await act('hint');
         await click('dialog .iconbtn');
         await click('#more');
@@ -54,6 +130,7 @@ const url = process.env.CASCADE_URL || 'http://127.0.0.1:8176/';
             await tool(move.type);
             await node(move.a);
             if (move.b !== undefined) await node(move.b);
+            if (move.c !== undefined) await node(move.c);
           }
           await run();
           assert.equal(await result(), 'Grid secured!');
@@ -61,6 +138,12 @@ const url = process.env.CASCADE_URL || 'http://127.0.0.1:8176/';
           if (i < solutions.length - 1) await act('next');
         }
         await page.reload();
+        assert.equal(await page.locator('.coach').count(), 0);
+        assert.ok(
+          await page.evaluate(() =>
+            [...document.images].every((img) => img.complete && img.naturalWidth > 0),
+          ),
+        );
         await act('levels');
         assert.equal(await page.locator('.levelcard .earned').count(), 24);
         await click('dialog .iconbtn');
