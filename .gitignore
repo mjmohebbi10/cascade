@@ -1,0 +1,14 @@
+# Hosting and machine-local state
+.openai/
+.vercel/
+.env
+.env.*
+.DS_Store
+
+# Local tooling and generated copies
+node_modules/
+playwright-report/
+test-results/
+Cascade.html
+cascade-grid.json
+*.log
