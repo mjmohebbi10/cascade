@@ -11,13 +11,22 @@
     hospital: 'Hospital',
     factory: 'Factory',
   };
-  const price = { line: 100, shield: 250, battery: 150 };
+  const price = { line: 100, splitter: 175, battery: 150, generator: 200, rod: 90, shield: 250 };
   const source = (n) => ['wind', 'solar', 'hydro'].includes(n.kind);
   const district = (n) => ['homes', 'city', 'hospital', 'factory'].includes(n.kind);
   const same = (e, a, b) => e.includes(a) && e.includes(b) && a !== b;
   function level(title, budget, slots, links, danger, forecast, hint, limits = {}) {
     const nodes = slots.map(([kind, x, y, name], id) => ({ kind, id, x, y, name: name || names[kind] }));
-    return { title, budget, nodes, links, danger, forecast, hint, limits };
+    return {
+      title,
+      budget,
+      nodes,
+      links,
+      danger,
+      forecast,
+      hint,
+      limits: { generator: 1, splitter: 1, rod: 1, ...limits },
+    };
   }
   const levels = [
     level(
@@ -40,7 +49,7 @@
       ],
       [2],
       'Lightning will hit the substation. Protect it or route power around it.',
-      'Three districts rely on a single substation. Try selecting Shield and tapping the substation.',
+      'Both farms can power the whole grid. Can you lose one farm instead of the substation?',
     ),
     level(
       'Second Wind',
@@ -61,8 +70,9 @@
         [0, 1],
       ],
       [0],
-      'The solar farm will shut down. The wind farm can still supply power.',
+      'The solar farm will shut down. Connect wind power to the other side.',
       'Districts can pass power to each other. One new line from the wind farm to the connected group is enough.',
+      { rod: 0 },
     ),
     level(
       'Cross Currents',
@@ -89,7 +99,7 @@
       ],
       [2, 3],
       'Both hubs will fail. Find a way to supply each pair of districts.',
-      'Connect one pair to a power source, then link the two pairs. Each pair can share a single supply.',
+      'Try a splitter from one farm to a district in each pair. Look for the lines between neighbours.',
     ),
     level(
       'After Dark',
@@ -110,9 +120,9 @@
         [2, 5],
       ],
       [0, 2],
-      'Wind and the substation will fail. Only one spare line is available.',
+      'Wind and the substation will fail. One power line is available.',
       'The solar farm still works. Protecting its path through the substation costs less than three separate fixes.',
-      { line: 1 },
+      { line: 1, splitter: 0 },
     ),
     level(
       'Last Reserve',
@@ -136,7 +146,7 @@
       ],
       [2, 0],
       'The dam and substation will fail. No shields are available this time.',
-      'Downtown and the factory already share a line. Use the two lines to supply two groups and a battery for the last district.',
+      'Downtown and Factory share power. Use one splitter for two groups and a line for the third.',
       { line: 2, shield: 0 },
     ),
     level(
@@ -163,9 +173,9 @@
         [4, 5],
       ],
       [0, 2, 3],
-      'Both hubs and the wind farm will fail. You have one line and one shield.',
+      'Wind and both hubs will fail. Solar is your only surviving source.',
       'The solar farm feeds South Hub. Protect that hub, then supply the connected northern pair with one line.',
-      { line: 1, shield: 1 },
+      { line: 1, shield: 1, splitter: 0 },
     ),
     level(
       'Island Mode',
@@ -186,8 +196,8 @@
         [2, 5],
       ],
       [0, 1, 2],
-      'Every source and the substation will go offline. Only one shield is left.',
-      'With no supply, a new line alone cannot help. Compare three batteries with shielding a source and rewiring each district.',
+      'Every source and the substation will fail. Make power inside the city.',
+      'Give one district a generator. Use a splitter to reach both of the others.',
       { shield: 1 },
     ),
     level(
@@ -213,17 +223,32 @@
         [3, 7],
       ],
       [0, 1, 2, 3],
-      'All four supply sites will fail. Two lines and two shields are available.',
-      'Shield a source and the hub that can reach the most districts. The two northern districts share power.',
+      'All four supply sites will fail. Downtown and Hospital share a line.',
+      'Install a generator in Downtown. Its existing line reaches Hospital. A splitter can reach the others.',
       { line: 2, shield: 2 },
     ),
   ];
   function simulate(map, plan = [], storm = true) {
-    const lines = map.links.concat(plan.filter((p) => p.type === 'line').map((p) => [p.a, p.b]));
+    const lines = map.links.concat(
+      plan.flatMap((p) =>
+        p.type === 'line'
+          ? [[p.a, p.b]]
+          : p.type === 'splitter'
+            ? [
+                [p.a, p.b],
+                [p.a, p.c],
+              ]
+            : [],
+      ),
+    );
     const upgrades = (t) => new Set(plan.filter((p) => p.type === t).map((p) => p.a));
     const shields = upgrades('shield'),
       batteries = upgrades('battery');
-    const down = new Set(storm ? map.danger.filter((i) => !shields.has(i)) : []);
+    const generators = upgrades('generator'),
+      diverted = upgrades('rod');
+    const sacrifices = new Set(plan.filter((p) => p.type === 'rod').map((p) => p.b));
+    const threats = new Set([...map.danger.filter((i) => !diverted.has(i)), ...sacrifices]);
+    const down = new Set(storm ? [...threats].filter((i) => !shields.has(i)) : []);
     const graph = new Map(map.nodes.map((n) => [n.id, []]));
     for (const [a, b] of lines) {
       graph.get(a).push(b);
@@ -232,7 +257,7 @@
     const depth = new Map(),
       queue = [];
     for (const n of map.nodes)
-      if (source(n) && !down.has(n.id)) {
+      if ((source(n) || generators.has(n.id)) && !down.has(n.id)) {
         queue.push(n.id);
         depth.set(n.id, 0);
       }
@@ -252,6 +277,10 @@
       down,
       graph,
       shields,
+      generators,
+      diverted,
+      sacrifices,
+      threats,
       batteries,
       depth,
       powered,
@@ -272,56 +301,98 @@
     if (count(map, plan, p.type) <= 0) return 'No more of this tool available.';
     if (cost(plan) + price[p.type] > map.budget)
       return 'Not enough coins. Undo a move to get coins back.';
-    if (p.type === 'line') {
-      if (p.a === p.b || !map.nodes.some((m) => m.id === p.b)) return 'Select a different site.';
-      if (simulate(map, plan, false).lines.some((e) => same(e, p.a, p.b)))
-        return 'Already connected. Pick a different pair.';
+    const r = simulate(map, plan);
+    if (p.type === 'line' || p.type === 'splitter') {
+      const ends = p.type === 'line' ? [p.b] : [p.b, p.c];
+      if (new Set([p.a, ...ends]).size !== ends.length + 1)
+        return 'Choose a different site for each end.';
+      for (const id of ends) {
+        if (!map.nodes.some((x) => x.id === id)) return 'Choose another site.';
+        if (r.graph.get(p.a).includes(id)) return 'Already connected. Try a different pair.';
+      }
+      if ([p.a, ...ends].some((i) => r.down.has(i)))
+        return 'This site will fail. Go around it or protect it first.';
+    } else if (p.type === 'shield' || p.type === 'rod') {
+      if (!map.danger.includes(p.a) || !r.down.has(p.a)) return 'Choose a site with an orange bolt.';
+      if (p.type === 'rod') {
+        const target = map.nodes.find((x) => x.id === p.b);
+        if (!target || district(target) || map.danger.includes(p.b) || r.sacrifices.has(p.b))
+          return 'Choose a safe farm, dam or hub to take the hit.';
+      }
     } else {
-      if (plan.some((q) => p.type === q.type && q.a === p.a))
-        return 'This site already has that upgrade.';
-      if (p.type === 'shield' && !map.danger.includes(p.a))
-        return 'Shield a site marked with a lightning bolt.';
-      if (p.type === 'battery' && !district(n))
-        return 'Batteries go on districts, such as homes or a hospital.';
+      if (!district(n)) return 'Choose Homes, Downtown, Factory or Hospital.';
+      if (r.generators.has(p.a) || r.batteries.has(p.a)) return 'This district already has backup power.';
     }
     return '';
   }
-  // Try every possible set of shields. Each disconnected district group needs
-  // one link to any live network or one battery per district. Spending scarce
-  // links on the largest groups first saves the greatest number of batteries.
+  // Enumerate protection choices first. In the remaining graph the only
+  // information needed for optimal cost is the size of each isolated group.
   function optimum(map) {
     let best = Infinity;
-    for (let mask = 0; mask < 2 ** map.danger.length; mask++) {
-      const plan = map.danger.filter((_, i) => mask & (1 << i)).map((a) => ({ type: 'shield', a }));
-      if (count(map, plan, 'shield') < 0) continue;
+    function visit(index, plan) {
+      if (cost(plan) >= best) return;
+      if (index < map.danger.length) {
+        const a = map.danger[index];
+        visit(index + 1, plan);
+        if (count(map, plan, 'shield') > 0) visit(index + 1, [...plan, { type: 'shield', a }]);
+        if (count(map, plan, 'rod') > 0)
+          for (const n of map.nodes) {
+            const p = { type: 'rod', a, b: n.id };
+            if (!valid(map, plan, p)) visit(index + 1, [...plan, p]);
+          }
+        return;
+      }
       const r = simulate(map, plan),
-        visited = new Set(r.down),
+        seen = new Set(r.down),
         groups = [];
       for (const n of r.lost) {
-        if (visited.has(n.id)) continue;
-        const q = [n.id];
-        visited.add(n.id);
+        if (seen.has(n.id)) continue;
+        const queue = [n.id];
+        seen.add(n.id);
         let size = 0;
-        for (const id of q) {
+        for (const id of queue) {
           if (r.lost.some((d) => d.id === id)) size++;
-          for (const other of r.graph.get(id))
-            if (!visited.has(other)) {
-              visited.add(other);
-              q.push(other);
+          for (const next of r.graph.get(id))
+            if (!seen.has(next)) {
+              seen.add(next);
+              queue.push(next);
             }
         }
         groups.push(size);
       }
-      let total = cost(plan),
-        available = r.depth.size ? count(map, plan, 'line') : 0;
-      for (const size of groups.sort((a, b) => b - a))
-        total += available-- > 0 ? price.line : size * price.battery;
-      best = Math.min(best, total);
+      groups.sort((a, b) => b - a);
+      // Any powered site can feed multiple branches. Each generator or
+      // line covers one group, a splitter covers two. Buy local batteries
+      // for remaining districts, leaving the smallest groups for last.
+      const N = groups.length;
+      for (let gens = 0; gens <= Math.min(N, count(map, plan, 'generator')); gens++) {
+        const canFeed = gens > 0 || r.depth.size > 0;
+        const maxSplit = canFeed ? Math.min(Math.floor((N - gens) / 2), count(map, plan, 'splitter')) : 0;
+        for (let split = 0; split <= maxSplit; split++) {
+          const lines = canFeed ? Math.min(N - gens - 2 * split, count(map, plan, 'line')) : 0;
+          const batteries = groups.slice(gens + 2 * split + lines).reduce((sum, v) => sum + v, 0);
+          if (batteries > count(map, plan, 'battery')) continue;
+          best = Math.min(
+            best,
+            cost(plan) +
+              gens * price.generator +
+              split * price.splitter +
+              lines * price.line +
+              batteries * price.battery,
+          );
+        }
+      }
     }
+    visit(0, []);
     return best;
   }
   function score(map, plan) {
-    if (!simulate(map, plan).win || cost(plan) > map.budget) return 0;
+    if (
+      plan.some((p, i) => valid(map, plan.slice(0, i), p)) ||
+      !simulate(map, plan).win ||
+      cost(plan) > map.budget
+    )
+      return 0;
     const extra = cost(plan) - optimum(map);
     return extra === 0 ? 3 : extra <= 50 ? 2 : 1;
   }
